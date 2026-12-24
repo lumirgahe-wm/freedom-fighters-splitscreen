@@ -1,6 +1,6 @@
 // ==== co-op rules of 2026-12-19: HUD size, inventories, revive limit, spectator, recruits with one owner ====
 static DWORD hero_of(int p) { DWORD ff = R(VA_G_FFGAME), h = ff ? R(ff + OFF_HERO_TABLE + 4 * p) : 0; return h && R(h) == VA_VT_ZFFHERO ? h : 0; }
-static float g_left[3]; static int g_out[3], g_wasdead[3], g_spec[3]; static DWORD g_restoreat[3], g_outsince[3];
+static int g_blastdbg; static float g_left[3]; static int g_out[3], g_wasdead[3], g_spec[3]; static DWORD g_restoreat[3], g_outsince[3];
 #define REVIVE_SECONDS 30.0f
 static float g_limit = REVIVE_SECONDS;
 
@@ -275,7 +275,7 @@ static DWORD WINAPI prof_thread(LPVOID a) {
     return 0;
 }
 // test only: hardware write watch on a player's camera zoom (+0x5c), logs the code that writes it. "wbp <p>" on, "wbp 0" off
-static DWORD g_wbpaddr; static DWORD g_wbpips[24]; static int g_nwbp;
+static DWORD g_wbpaddr; static DWORD g_wbpips[24]; static int g_nwbp, g_wbplen = 3;
 static LONG CALLBACK wbp_veh(EXCEPTION_POINTERS *e) {
     DWORD ip; int i; if (e->ExceptionRecord->ExceptionCode != EXCEPTION_SINGLE_STEP || !(e->ContextRecord->Dr6 & 1)) return EXCEPTION_CONTINUE_SEARCH;
     ip = e->ContextRecord->Eip; for (i = 0; i < g_nwbp && g_wbpips[i] != ip; i++); if (i == g_nwbp && i < 24) { g_wbpips[g_nwbp++] = ip; logf("wbp: zoom written by code before static %08lx, now %.3f, esi %08lx ebp %08lx ret static %08lx caller-ret static %08lx", ip - g_delta, RF(g_wbpaddr), e->ContextRecord->Esi, e->ContextRecord->Ebp, R(e->ContextRecord->Ebp + 4) - g_delta, R(R(e->ContextRecord->Ebp) + 4) - g_delta); if (ip - g_delta == 0x006624aau) { float sp[8]; rdmem(e->ContextRecord->Esi, sp, 32); logf("wbp: spring %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f", sp[0], sp[1], sp[2], sp[3], sp[4], sp[5], sp[6], sp[7]); } }
@@ -283,11 +283,12 @@ static LONG CALLBACK wbp_veh(EXCEPTION_POINTERS *e) {
 }
 static DWORD WINAPI wbp_thread(LPVOID a) {
     HANDLE t = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_SET_CONTEXT, FALSE, g_mainthread); CONTEXT c; DWORD addr = (DWORD)a; if (!t) return 0;
-    SuspendThread(t); memset(&c, 0, sizeof c); c.ContextFlags = CONTEXT_DEBUG_REGISTERS; if (GetThreadContext(t, &c)) { c.Dr0 = addr; c.Dr7 = addr ? (1u | (1u << 16) | (3u << 18)) : 0; c.Dr6 = 0; SetThreadContext(t, &c); }
+    SuspendThread(t); memset(&c, 0, sizeof c); c.ContextFlags = CONTEXT_DEBUG_REGISTERS; if (GetThreadContext(t, &c)) { c.Dr0 = addr; c.Dr7 = addr ? (1u | (1u << 16) | ((DWORD)g_wbplen << 18)) : 0; c.Dr6 = 0; SetThreadContext(t, &c); }
     ResumeThread(t); CloseHandle(t); return 0;
 }
 static void wbp_cmd(int p) {
-    static int added; DWORD h = p ? hero_of(p) : 0, c = h ? R(h + 0x84e) : 0; HANDLE th; if (!added) { AddVectoredExceptionHandler(1, wbp_veh); added = 1; }
+    static int added; DWORD h = p > 0 ? hero_of(p) : 0, c = h ? R(h + 0x84e) : 0; HANDLE th; if (!added) { AddVectoredExceptionHandler(1, wbp_veh); added = 1; }
+    g_wbplen = 3; if (p < 0 && (h = hero_of(-p)) != 0) { c = 0; g_wbplen = 0; g_wbpaddr = h + 0x802; logf("wbp: health of player %d (its top byte)", -p); } else
     g_wbpaddr = c ? c + 0x5c : 0; g_nwbp = 0; th = CreateThread(NULL, 0, wbp_thread, (LPVOID)g_wbpaddr, 0, NULL); if (th) { WaitForSingleObject(th, 2000); CloseHandle(th); } logf("wbp: watching %08lx", g_wbpaddr);
 }
 static int runaway_cmd(const char *b) {
@@ -297,6 +298,7 @@ static int runaway_cmd(const char *b) {
     if (!strncmp(b, "redhit", 6)) { int k; typedef void(__fastcall *TCH)(DWORD, DWORD, float, DWORD, DWORD); for (k = 1; k < 3; k++) if (hero_of(k)) ((TCH)(0x0058B9C0u + g_delta))(hero_of(k), 0, -(float)atoi(b + 6), 0, 0); return 1; }      // with "god 1": only the picture
     if (!strncmp(b, "sewl", 4)) { sew_list(); return 1; }
     if (!strncmp(b, "tutact ", 7)) { tutact_cmd(atoi(b + 7)); return 1; }
+    if (!strncmp(b, "blastdbg ", 9)) { g_blastdbg = atoi(b + 9); logf("blastdbg %d", g_blastdbg); return 1; }
     if (!strncmp(b, "spin ", 5)) { g_spinrest = atoi(b + 5); logf("cpu: frame wait sleeps %d", g_spinrest); return 1; }
     if (!strncmp(b, "prof ", 5)) { int sec = atoi(b + 5); if (sec < 1) sec = 5; CloseHandle(CreateThread(NULL, 0, prof_thread, (LPVOID)(INT_PTR)sec, 0, NULL)); logf("prof: %d s", sec); return 1; }
     if (!strncmp(b, "atobj ", 6)) { int p = 0; DWORD o = 0; float m9[9], q[3] = {0}; if (sscanf_s(b + 6, "%d %lx", &p, &o) == 2 && (p == 1 || p == 2) && hero_of(p) && o > 0x10000) { getpos(o, m9, q); logf("test: object %08lx at %.0f %.0f %.0f", o, q[0], q[1], q[2]); q[1] += 95; q[0] += 60; put_hero(p, q); } return 1; }
@@ -808,7 +810,9 @@ static TC4 o_near; static int g_blaston = 1; static DWORD g_blasts;
 static DWORD __fastcall hNear(DWORD t, DWORD edx, DWORD pos, DWORD radius, DWORD cursor, DWORD mask) {
     DWORD from = (DWORD)_ReturnAddress() - g_delta, r, h, tm, o, n, i; float m[9], q[3] = {0}, rad;
     if (*(DWORD *)cursor == BLAST_END) { *(DWORD *)cursor = 0xffffffff; return 0; }
-    r = o_near(t, edx, pos, radius, cursor, mask); if (r || !g_blaston || from < 0x00582000u || from >= 0x00586000u) return r;
+    r = o_near(t, edx, pos, radius, cursor, mask);
+    if (g_blastdbg > 0 && from >= 0x00582000u && from < 0x00586000u) { DWORD h1 = hero_of(1); g_blastdbg--; memcpy(&rad, &radius, 4); if (h1) getpos(h1, m, q); logf("blastdbg: from %08lx at %.0f %.0f %.0f radius %.0f mask %lx -> %08lx%s, P1 %.0f away", from, ((float *)pos)[0], ((float *)pos)[1], ((float *)pos)[2], rad, mask, r, r == h1 ? " (P1)" : "", h1 ? apart(q, (const float *)pos) : -1.0f); }
+    if (r || !g_blaston || from < 0x00582000u || from >= 0x00586000u) return r;
     h = hero_of(2); if (!h || is_dead(h) || !(tm = R(h + 0x54)) || !(mask & (1u << (R(tm + 4) & 31)))) return 0;
     for (n = R(t + 0x54), i = 0; i < n && i < 1024; i++) if (R(R(t + 0x50) + i * 0x17) == h) return 0;      // already listed
     o = ((TC0)VF(h, 0x20))(h, 0); if (!o || (R(R(o + 8) + 0x3c) >> 10 & 1)) return 0;                        // the game skips these too
@@ -844,6 +848,15 @@ static DWORD __fastcall hCareTick(DWORD ct, DWORD edx) {
     return r;
 }
 static void patch_tutorial(void) { void **slot = (void **)(0x006B2864u + 0x3c + g_delta); if (R((DWORD)slot) == 0x005B9F20u + g_delta) { swap_ptr(slot, hCareTick, (void **)&o_caretick); logf("tutorial: player 2's items count"); } else logf("tutorial: unexpected slot"); }
+// --- C01A: when the stairs blow up, the tutorial (ZFFCareTaker_C01A, 0x005b9ea1) takes a part of player 1's health (0x0058b9c0, health x [0x006b29f8]) for the medkit lesson.
+// Player 2 was never hurt (write watch on his health, 2026-12-23). Owner: the blast hurts player 2 too, the same part of his own health ---
+typedef float(__fastcall *THURT)(DWORD, DWORD, float, DWORD, DWORD);
+static float __fastcall hStairsHurt(DWORD h, DWORD edx, float amt, DWORD a, DWORD b) {
+    THURT orig = (THURT)(0x0058B9C0u + g_delta); DWORD h2 = hero_of(2); float b1 = RF(h + 0x7ff), r = orig(h, edx, amt, a, b), was;
+    // the same part of his health as player 1 lost: the game doubles the hit for player 1 only (test: 1500 -> 300, player 2 with the same call 1500 -> 900)
+    if (h == hero_of(1) && h2 && h2 != h && !is_dead(h2) && !g_out[2] && b1 > 0) { was = RF(h2 + 0x7ff); orig(h2, 0, was * (RF(h + 0x7ff) / b1 - 1.0f), a, b); logf("C01A: the stairs blast hurts player 2 too, health %.0f -> %.0f", was, RF(h2 + 0x7ff)); }
+    return r;
+}
 static void patch_track(void) {
     void **slot = (void **)(0x006B38F0u + g_delta); if (R((DWORD)slot) == 0x005BFE00u + g_delta) { swap_ptr(slot, hTrack, (void **)&o_track); logf("soldiers: awake near both players"); } else logf("soldiers: unexpected slot"); patch_near();
 }
@@ -935,7 +948,7 @@ static void patch_rules3(void) {
 #ifdef FF_TUTORIAL
     patch_tutorial();             // C01A medkit and molotov for player 2: built, NOT tested (owner: not now), so off in every build
 #endif
-    patch_track(); patch_water(); patch_graph();
+    patch_track(); patch_water(); patch_graph(); logf("C01A stairs blast for both: %d", patch_call(0x005B9EDAu, 0x0058B9C0u, hStairsHurt, "stairs blast"));
 }
 static void patch_rules2(void) {
     void **slot = (void **)(0x006B4C24u + g_delta); static int done; int n = 0; g_sewnew = 1; if (done) return; done = 1;

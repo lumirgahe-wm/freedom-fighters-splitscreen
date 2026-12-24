@@ -1,5 +1,5 @@
 using System; using System.Collections.Generic; using System.ComponentModel; using System.Diagnostics; using System.Drawing; using System.Drawing.Drawing2D; using System.Drawing.Text; using System.IO; using System.Linq; using System.Reflection; using System.Windows.Forms;
-[assembly: AssemblyTitle("Freedom Fighters Split Screen - Setup (unofficial mod)")] [assembly: AssemblyProduct("Freedom Fighters Split Screen")] [assembly: AssemblyVersion("0.2.0.0")] [assembly: AssemblyFileVersion("0.2.0.0")]
+[assembly: AssemblyTitle("Freedom Fighters Split Screen - Setup (unofficial mod)")] [assembly: AssemblyProduct("Freedom Fighters Split Screen")] [assembly: AssemblyVersion("0.2.1.0")] [assembly: AssemblyFileVersion("0.2.1.0")]
 
 // Look (owner, 2026-12-23): like the game's own launcher, a red and orange paint band on white, big white bars with a round black sign and bold black text.
 // Everything is drawn here; no picture, logo or file of the game is used.

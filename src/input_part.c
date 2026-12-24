@@ -147,7 +147,7 @@ static int pl_read(int p, PADST *st) {     // the pad of player p: 0 = none
     if (p == 1 && !chosen() && g_dev[2] > D_X1 && g_dev[2] < D_U1) return dev_read(D_X1, st); return 0;      // never chosen, two XInput pads: the game itself reads the first one for player 1
 }
 static int p2_read(PADST *st) { return pl_read(2, st); }
-static int key_down(BYTE sc, int vk); static DWORD g_mapin[3];
+static int key_down(BYTE sc, int vk); static DWORD g_mapin[3], g_popen[3];
 static int start_menu(void);               // the start menu is on the screen (no level yet)
 static DWORD WINAPI hXgs(DWORD i, PADST *st) {      // the game's own pad reading (player 1, first pad only, looked for once at the start)
     static int had; DWORD r; if (deaf()) return 1167; dev_scan(0);
@@ -203,7 +203,7 @@ static DWORD __fastcall hTick(DWORD self, DWORD edx) {
     }
     if (p == 2) g_p2ticks++; act = R(eng + OFF_ENGINE_ACTIVE);
     if (p == 2 && !on_pad(2)) {              // keyboard and mouse in player 2's hands: player 1's own actions in his map, the mouse as it is
-        for (i = 0; i < (int)(sizeof g_nat / 4); i++) *(DWORD *)(self + 0x6b + 4 * i) = g_natmap && !kbmute ? g_nat[i] : 0;
+        for (i = 0; i < (int)(sizeof g_nat / 4); i++) *(DWORD *)(self + 0x6b + 4 * i) = g_natmap && !kbmute && n - g_popen[1] >= 400 ? g_nat[i] : 0;      // not while player 1's pad sends Esc
         if (g_held[0x46]) *(DWORD *)(eng + OFF_ENGINE_ACTIVE) = 1; r = o_tick(self, edx); if (g_held[0x46]) *(DWORD *)(eng + OFF_ENGINE_ACTIVE) = act; return r;
     }
     if (p == 1) used = 1; av = g_aval[p]; pb = pbs[p]; prt = prts[p]; memset(&st, 0, sizeof st);
@@ -220,7 +220,7 @@ static DWORD __fastcall hTick(DWORD self, DWORD edx) {
     if (st.rt > 60) { av[A_HFIRE] = 127; if (prt <= 60) av[A_TFIRE] = 127; }
     if (p == 1 && n - g_mapin[2] < 300 && key_down(0x12, 69)) av[A_USE] = 127;      // the base map listens to player 1 only: player 2 at the map presses E, or X (which sends E)
     pbs[p] = st.btn; prts[p] = st.rt;
-    for (i = 0x6b; i <= 0x163; i += 4) *(DWORD *)(self + i) = p == 1 && on_pad(2) && !kbmute ? g_nat[(i - 0x6b) / 4] : 0;         // action 0 = "not pressed" (0x00437ed0). Nobody on the keyboard: player 1 keeps the keys no pad button covers (Esc opens the menu)
+    for (i = 0x6b; i <= 0x163; i += 4) *(DWORD *)(self + i) = p == 1 && (on_pad(2) || n - g_popen[1] < 400) && !kbmute ? g_nat[(i - 0x6b) / 4] : 0;      // player 2 on the keyboard: player 1 gets the keys only while his pad's menu button sends Esc (with player 2 out, nobody's map read that Esc: test 2026-12-23)         // action 0 = "not pressed" (0x00437ed0). Nobody on the keyboard: player 1 keeps the keys no pad button covers (Esc opens the menu)
     for (i = 0; i < A_N; i++) { g_act[p][i][0] = 2; ((BYTE *)g_act[p][i])[0x15] = av[i]; *(DWORD *)(self + g_aoff[i]) = (DWORD)g_act[p][i]; }
     dt = prev[p] ? (n - prev[p]) / 1000.0f : 0.0f; if (dt > 0.1f) dt = 0.1f; prev[p] = n;
     // the mouse deltas are global: swap in this player's stick for this call only. Same for the "window active" flag (it opens the pause menu); player 1 keeps that one.

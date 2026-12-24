@@ -9,7 +9,7 @@ public static class T {
 }
 
 public class Core {
-    public const string Name = "Freedom Fighters Split Screen", Version = "0.2.0", AppId = "1347780";
+    public const string Name = "Freedom Fighters Split Screen", Version = "0.2.1", AppId = "1347780";
     const string ExeHash = "b05ca73c44474320e1b7321c24be66270f1de2a0686b063b6cb18e9ed21de9c9", EaxHash = "e56ee2d67bfeebbbcaa154b61e0ef248b0a25d6a1e65450f0ed86231d1768e1c";
     const string Mark = "FF-SPLITSCREEN-MOD", CopyMark = "splitscreen_copy.txt";
     static readonly string[] GameFiles = { "Freedom.Exe", "Launcher.exe", "steam_api.dll", "steam_appid.txt", "streams.wav" };
